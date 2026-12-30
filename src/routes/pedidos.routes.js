@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { client } = require('../db/database');
 const { analizar } = require('../services/analizador.service');
-const { fechaColombia } = require('../utils/fecha');
+const { fechaColombia, isoColombia, isoDesdeFecha } = require('../utils/fecha');
 
 function fmt(n) { return 'RC-' + String(n).padStart(4,'0'); }
 function determinarTipo(cedula) { return (cedula && cedula.trim()) ? 'NACIONAL' : 'LOCAL'; }
@@ -65,7 +65,15 @@ router.post('/', async (req, res) => {
     if (errores.length) return res.status(400).json({ error:'Campos requeridos: '+errores.join(', '), campos: errores });
 
     const tipo = determinarTipo(d.cedula);
-    const fecha = fechaColombia(); // hora de Colombia, no la del servidor (UTC)
+    // Fecha: la de hoy (hora de Colombia). Opcional: 'fecha' dd/mm/yyyy para registrar un pedido que se hizo otro día (no se aceptan fechas futuras ni inválidas).
+    let fecha = fechaColombia();
+    if (d.fecha !== undefined && d.fecha !== null && String(d.fecha).trim() !== '') {
+      const f = String(d.fecha).trim();
+      const iso = isoDesdeFecha(f);
+      const ok = iso && !isNaN(new Date(iso + 'T12:00:00Z')) && new Date(iso + 'T12:00:00Z').toISOString().slice(0,10) === iso && iso <= isoColombia();
+      if (!ok) return res.status(400).json({ error:'Fecha inválida: usa dd/mm/aaaa y no una fecha futura' });
+      fecha = f;
+    }
 
     const tx = await client.transaction('write');
     let codigo;
